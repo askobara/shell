@@ -6,9 +6,10 @@ use std::fmt;
 use anyhow::Result;
 
 use tokio::sync::mpsc::{self, Receiver};
-use zbus::{Connection, proxy, zvariant::Value};
+use zbus::{Address, Connection, proxy, zvariant::Value};
 
 mod hyprland;
+mod pipewire;
 mod pulseaudio;
 mod udev;
 
@@ -136,6 +137,7 @@ impl<'p> DbusManager<'p> {
                     value,
                     mute,
                 } => {
+                    debug!("Volume: {value} (muted: {mute})");
                     if mute {
                         self.send_notification(Icon::Muted.as_str()).await?;
                     } else {
@@ -144,7 +146,7 @@ impl<'p> DbusManager<'p> {
                     }
                 }
                 Command::BrightnessChanged { value, device: _ } => {
-                    self.send_notification(&format!("{} {}%", Icon::Brightness, value,))
+                    self.send_notification(&format!("{} {}%", Icon::Brightness, value))
                         .await?;
                 }
                 Command::PowerSupplyChanged { ac_status } => {
@@ -228,7 +230,9 @@ async fn main() -> Result<()> {
     let (tx, mut rx) = mpsc::channel::<Command>(32);
     let tx2 = tx.clone();
     let tx3 = tx.clone();
+    let tx4 = tx.clone();
 
+    println!("{:?}", Address::session());
     let dbus = Connection::session().await?;
     let manager = DbusManager::new("my-app", &dbus).await?;
 
@@ -242,6 +246,10 @@ async fn main() -> Result<()> {
 
     tokio::spawn(async move {
         let _ = udev::events(&tx3).await;
+    });
+
+    tokio::task::spawn_blocking(move || {
+        let _ = pipewire::events(tx4);
     });
 
     manager.run(&mut rx).await

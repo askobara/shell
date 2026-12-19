@@ -65,8 +65,9 @@ pub async fn events(tx: &Sender<crate::Command>) -> Result<()> {
                                         ipc.write_all(b"j/workspaces").await?;
                                         let mut buffer = Vec::new();
                                         ipc.read_to_end(&mut buffer).await?;
-                                        let workspaces: Vec<crate::Workspace> =
+                                        let mut workspaces: Vec<crate::Workspace> =
                                             serde_json::from_slice(&buffer)?;
+                                        workspaces.sort_by(|a, b| a.id.cmp(&b.id));
 
                                         tx.send(crate::Command::ActiveWorkspace {
                                             id: id.to_string(),
